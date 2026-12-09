@@ -131,6 +131,21 @@
   .side-note b{color:#B9C0C7;font-weight:500}
 
   section.blk{padding:54px 0 8px}
+  /* 定位与边界 */
+  .fitting{margin-top:26px;border:1px solid var(--line);border-radius:12px;padding:16px 18px;background:rgba(255,255,255,.02)}
+  .fitting__row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+  .fit__k{font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--mu2);text-transform:uppercase}
+  .fit__v{font-size:22px;font-weight:600;color:var(--fg);margin:4px 0 2px;letter-spacing:-.01em}
+  .fit__d{font-size:11.5px;color:var(--mu)}
+  .fitting__cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .fitcol h3{margin:0 0 6px;font-size:12px;letter-spacing:.1em;font-family:var(--mono);text-transform:uppercase}
+  .fitcol--ok h3{color:#8ED36B}
+  .fitcol--no h3{color:#E08A6B}
+  .fitcol ul{margin:0;padding-left:16px}
+  .fitcol li{font-size:12.5px;line-height:1.85;color:var(--mu)}
+  .fitting__note{margin:14px 0 0;font-size:12.5px;line-height:1.9;color:var(--mu2)}
+  @media(max-width:640px){.fitting__row{grid-template-columns:1fr}.fitting__cols{grid-template-columns:1fr}}
+
   .sec-head{display:flex;align-items:baseline;gap:14px;margin-bottom:24px}
   .sec-head h2{font-size:20px;font-weight:600;letter-spacing:-.01em}
   .sec-head .n{font-family:var(--mono);font-size:10.5px;color:var(--acc);letter-spacing:.1em}
@@ -261,6 +276,47 @@
     <p class="lede sub">
       首次进入建议先看第 <b>②</b> 节：左边是单帧、右边是同一素材的光流还原——那是机器看到的，也是你应该看到的东西。
     </p>
+    <!-- 定位与边界：先说清楚它是什么、适合什么、不适合什么 -->
+    <div class="fitting">
+      <div class="fitting__row">
+        <div class="fit">
+          <div class="fit__k">单文件体积</div><div class="fit__v">66 KB</div>
+          <div class="fit__d">一个 HTML，无构建、无依赖</div>
+        </div>
+        <div class="fit">
+          <div class="fit__k">单题网络请求</div><div class="fit__v">0</div>
+          <div class="fit__d">题面在前端即时生成</div>
+        </div>
+        <div class="fit">
+          <div class="fit__k">服务端存储</div><div class="fit__v">0</div>
+          <div class="fit__d">不出图、不存图、不留掩膜</div>
+        </div>
+      </div>
+
+      <div class="fitting__cols">
+        <div class="fitcol fitcol--ok">
+          <h3>适合</h3>
+          <ul>
+            <li>个人站、博客、表单提交前的轻量拦截</li>
+            <li>内部系统、离线环境、不想引第三方 SDK 的产品</li>
+            <li>对「用户数据不外流」有要求的场合</li>
+          </ul>
+        </div>
+        <div class="fitcol fitcol--no">
+          <h3>不适合</h3>
+          <ul>
+            <li>金融级风控、高价值账号、需要绝对防爬的场合</li>
+            <li>低帧率设备占比高的用户群（人眼会读不出来）</li>
+            <li>必须有强无障碍通道、不能额外加音频题的场景</li>
+          </ul>
+        </div>
+      </div>
+
+      <p class="fitting__note">
+        它是<strong>自托管、零依赖、零存储</strong>的轻量验证码，卖点在集成成本与数据主权，不在安全等级。
+        目前能挡住主流 AI 与流式 OCR；一旦对手具备动态视频感知能力，这套算法会失守。
+      </p>
+    </div>
   </div>
 
   <div class="bench">
