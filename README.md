@@ -5,6 +5,8 @@
 > 一个不依赖图像识别难度的验证码：**静态截图、OCR、AI 视觉模型拿到的输入严格等价于随机噪点**，
 > 只有具备连续帧感知能力的观察者才能读出题面。
 
+[**▸ 在线试玩**](https://inuyatadahiro.github.io/Rainfog-CAPTCHA/rainfog.html) · [技术说明](https://inuyatadahiro.github.io/Rainfog-CAPTCHA/rainfog-doc.html)
+
 [原理](#1-为什么单帧没有信息) · [帧率下限](#2-帧率下限40--33-是怎么来的) · [试错记录](#3-试错记录) · [性能数据](#5-渲染性能40-fps-是硬指标)
 
 ---
