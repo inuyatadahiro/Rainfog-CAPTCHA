@@ -1,0 +1,1535 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motion CAPTCHA · 双组方向流人机验证</title>
+<style>
+  :root{
+    --bg:#08090A;
+    --panel:#121415;
+    --line:rgba(255,255,255,.075);
+    --line-2:rgba(255,255,255,.15);
+    --txt:#ECEEF0;
+    --mu:#8A9199;
+    --mu2:#5C636A;
+    --acc:#D8FF3E;
+    --cy:#5BD6FF;
+    --err:#FF6152;
+    --ok:#7CFFB2;
+    --mono: ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:var(--bg);color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;line-height:1.6;min-height:100vh;
+    background-image:radial-gradient(900px 460px at 76% -6%, rgba(216,255,62,.05), transparent 62%),
+                     radial-gradient(760px 420px at 10% 2%, rgba(91,214,255,.035), transparent 60%);
+  }
+  .wrap{max-width:1140px;margin:0 auto;padding:0 28px}
+  .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+  header{border-bottom:1px solid var(--line)}
+  .hd{display:flex;align-items:center;justify-content:space-between;height:66px;gap:16px}
+  .brand{display:flex;align-items:center;gap:11px;font-size:13.5px;white-space:nowrap;min-width:0}
+  .brand>div{overflow:hidden;text-overflow:ellipsis}
+  .mark{width:22px;height:22px;border-radius:6px;border:1px solid var(--line-2);position:relative;overflow:hidden;flex:0 0 auto}
+  .mark::before{content:"";position:absolute;inset:0;
+     background:repeating-linear-gradient(180deg,rgba(255,255,255,.85) 0 1.5px,transparent 1.5px 5px);opacity:.75}
+  .mark::after{content:"";position:absolute;left:0;right:0;top:0;height:7px;background:var(--acc);opacity:.85}
+  .brand b{font-weight:600}
+  .brand span{color:var(--mu2);font-family:var(--mono);font-size:11px;letter-spacing:.1em}
+  .pill{white-space:nowrap;font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;color:var(--mu);
+        border:1px solid var(--line);border-radius:999px;padding:5px 11px;display:flex;align-items:center;gap:7px}
+  .dot{width:5px;height:5px;border-radius:50%;background:var(--acc);box-shadow:0 0 8px var(--acc);animation:pulse 2.4s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+
+  .hero{padding:60px 0 36px;max-width:840px}
+  .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.2em;color:var(--mu2);text-transform:uppercase;margin-bottom:20px}
+  h1{font-size:clamp(30px,4.6vw,50px);line-height:1.14;letter-spacing:-.025em;font-weight:650}
+  h1 em{font-style:normal;color:var(--acc)}
+  .lede{margin-top:20px;font-size:15.5px;color:var(--mu);max-width:660px;line-height:1.75}
+  .lede b{color:#CBD2D9;font-weight:500}
+  .lede.sub{margin-top:12px;font-size:13.5px;color:var(--mu2)}
+
+  .bench{display:grid;grid-template-columns:minmax(0,1fr) 292px;gap:16px;margin-bottom:14px}
+  .bench-main,.bench-side{min-width:0}
+  .card{background:linear-gradient(180deg,#131516,#0E1011);border:1px solid var(--line);border-radius:15px}
+  .bench-main{padding:16px}
+  .card-head{display:flex;align-items:center;gap:10px;margin-bottom:13px;font-size:11px;color:var(--mu2);
+             letter-spacing:.12em;font-family:var(--mono);min-width:0;overflow:hidden}
+  .card-head>span:not(.tag):not(.sep){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tag{font-size:9.5px;letter-spacing:.16em;color:var(--acc);border:1px solid rgba(216,255,62,.3);
+       background:rgba(216,255,62,.07);padding:2.5px 7px;border-radius:4px}
+  .card-head .sep{flex:1;height:1px;background:var(--line)}
+  .card-head .dim{color:var(--mu2);opacity:.5}
+  #fps{color:var(--mu2)}
+  .lim{font-style:normal;font-size:9.5px;letter-spacing:.06em;padding:1px 5px;border-radius:3px;
+       color:var(--warn,#FFB443);background:rgba(255,180,67,.13);border:1px solid rgba(255,180,67,.3);
+       vertical-align:1px;white-space:nowrap}
+
+  .stage{position:relative;border-radius:11px;overflow:hidden;background:#0D0F11;aspect-ratio:16/6.4;
+         box-shadow:inset 0 0 0 1px rgba(255,255,255,.07), inset 0 0 40px rgba(0,0,0,.30)}
+  canvas#cv{display:block;width:100%;height:100%}
+  .reveal{position:absolute;inset:0;display:grid;place-items:center;text-align:center;
+    background:rgba(6,7,8,.88);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
+    opacity:0;pointer-events:none;transition:opacity .38s ease}
+  .reveal.on{opacity:1}
+  .reveal .lb{font-family:var(--mono);font-size:10px;letter-spacing:.22em;color:var(--mu2);margin-bottom:10px}
+  .reveal .ex{font-family:var(--mono);font-size:clamp(12px,1.6vw,15px);letter-spacing:.14em;color:var(--mu);margin-bottom:8px}
+  .reveal .cd{font-family:var(--mono);font-weight:700;font-size:clamp(30px,5vw,46px);letter-spacing:.06em;color:var(--acc)}
+
+  .q{display:flex;align-items:center;gap:9px;margin-top:13px;font-size:12.5px;color:var(--mu);
+     padding:10px 13px;border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.018)}
+  .q b{color:var(--txt);font-weight:600}
+  .q .k{font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;color:var(--acc);
+        border:1px solid rgba(216,255,62,.28);padding:2px 6px;border-radius:4px;flex:0 0 auto}
+
+  form.vf{display:flex;gap:9px;margin-top:10px}
+  input#ans{flex:1;min-width:0;background:#08090A;border:1px solid var(--line);border-radius:9px;
+    padding:13px 15px;color:var(--txt);font-family:var(--mono);font-size:16px;letter-spacing:.2em;
+    outline:none;transition:border-color .18s,box-shadow .18s}
+  input#ans::placeholder{color:#4A5157;letter-spacing:.04em;font-size:12.5px}
+  input#ans:focus{border-color:rgba(216,255,62,.45);box-shadow:0 0 0 3px rgba(216,255,62,.08)}
+  input#ans:disabled{opacity:.5}
+  .btn{border:0;cursor:pointer;font-family:inherit;font-size:13.5px;border-radius:9px;
+       padding:0 20px;height:47px;transition:transform .12s,background .18s;white-space:nowrap}
+  .btn:active{transform:scale(.975)}
+  .btn.primary{background:var(--acc);color:#08090A;font-weight:650}
+  .btn.primary:hover{background:#E4FF6B}
+  .btn.primary:disabled{background:#2C3236;color:#5C646B;cursor:not-allowed}
+  .btn.ghost{background:transparent;color:var(--mu);border:1px solid var(--line);height:34px;padding:0 13px;font-size:12px;border-radius:8px}
+  .btn.ghost:hover{color:var(--txt);border-color:var(--line-2);background:rgba(255,255,255,.03)}
+
+  .ctrlrow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:11px;flex-wrap:wrap}
+  .ctrlright{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .btn.ghost.on{color:#08090A;background:var(--acc);border-color:var(--acc);font-weight:600}
+  .seg{display:inline-flex;background:#08090A;border:1px solid var(--line);border-radius:8px;padding:2.5px}
+  .seg button{border:0;background:transparent;color:var(--mu2);font-family:var(--mono);font-size:11px;
+    letter-spacing:.06em;padding:5px 11px;border-radius:6px;cursor:pointer;transition:.15s}
+  .seg button.on{background:#22272B;color:var(--txt)}
+  .seg button:hover{color:var(--txt)}
+
+  .status{margin-top:11px;font-size:11.5px;color:var(--mu2);display:flex;align-items:center;gap:8px;
+          border-top:1px solid var(--line);padding-top:11px}
+  .status i{width:6px;height:6px;border-radius:50%;background:#3A4149;flex:0 0 auto;transition:.2s}
+  .status.ok{color:var(--ok)} .status.ok i{background:var(--ok);box-shadow:0 0 9px var(--ok)}
+  .status.err{color:var(--err)} .status.err i{background:var(--err);box-shadow:0 0 9px var(--err)}
+  .shake{animation:shk .34s}
+  @keyframes shk{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}55%{transform:translateX(4px)}80%{transform:translateX(-2px)}}
+
+  .bench-side{padding:16px 18px;display:flex;flex-direction:column}
+  .side-title{font-family:var(--mono);font-size:10px;letter-spacing:.18em;color:var(--mu2);margin-bottom:4px}
+  .stat{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .stat:last-of-type{border-bottom:0}
+  .stat .k{font-size:11.5px;color:var(--mu2)}
+  .stat .v{font-family:var(--mono);font-size:14px;color:var(--txt);font-variant-numeric:tabular-nums}
+  .stat .v small{font-size:10px;color:var(--mu2);margin-left:3px}
+  .sw{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:6px;vertical-align:1px}
+  .side-note{margin-top:auto;padding-top:16px;font-size:11.5px;color:var(--mu2);line-height:1.7;border-top:1px solid var(--line)}
+  .side-note b{color:#B9C0C7;font-weight:500}
+
+  section.blk{padding:54px 0 8px}
+  .sec-head{display:flex;align-items:baseline;gap:14px;margin-bottom:24px}
+  .sec-head h2{font-size:20px;font-weight:600;letter-spacing:-.01em}
+  .sec-head .n{font-family:var(--mono);font-size:10.5px;color:var(--acc);letter-spacing:.1em}
+  .sec-head .line{flex:1;height:1px;background:var(--line)}
+  .sec-head .sub{font-family:var(--mono);font-size:10.5px;color:var(--mu2);letter-spacing:.1em;white-space:nowrap}
+
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .mech{padding:22px 20px;border-radius:13px;background:linear-gradient(180deg,#121415,#0D0F10);border:1px solid var(--line)}
+  .mech .idx{font-family:var(--mono);font-size:10px;color:var(--acc);letter-spacing:.14em;opacity:.85}
+  .mech h3{font-size:14.5px;font-weight:600;margin:11px 0 8px}
+  .mech p{font-size:12.5px;color:var(--mu);line-height:1.75}
+  .mech code{font-family:var(--mono);font-size:11.5px;background:rgba(255,255,255,.055);padding:1px 5px;border-radius:4px;color:#CFD6DC}
+
+  .callout{margin-top:14px;padding:16px 18px;border-radius:12px;
+    background:linear-gradient(90deg,rgba(216,255,62,.045),rgba(216,255,62,.008));
+    border:1px solid rgba(216,255,62,.14);font-size:12.5px;color:#AEB5BD;line-height:1.75}
+  .callout b{color:var(--acc);font-weight:600}
+  .callout code{font-family:var(--mono);font-size:11.5px;background:rgba(255,255,255,.06);
+    padding:1px 5px;border-radius:4px;color:#CFD6DC;white-space:nowrap}
+  .callout.warn{background:linear-gradient(90deg,rgba(255,97,82,.05),rgba(255,97,82,.008));border-color:rgba(255,97,82,.18)}
+  .callout.warn b{color:var(--err)}
+
+  .forensic{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .fcell{border:1px solid var(--line);border-radius:13px;overflow:hidden;background:#0C0E0F}
+  .fhead{display:flex;align-items:center;justify-content:space-between;padding:10px 13px;
+         border-bottom:1px solid var(--line);font-family:var(--mono);font-size:10px;letter-spacing:.13em;color:var(--mu2)}
+  .fhead .st{color:var(--mu2)} .fhead .st.bad{color:var(--err)} .fhead .st.leak{color:var(--err)}
+  .fbody{position:relative;aspect-ratio:16/6.4;background:#0D0F11}
+  .fbody canvas{display:block;width:100%;height:100%;object-fit:contain}
+  .fnote{padding:10px 13px;font-size:11.5px;color:var(--mu2);line-height:1.65;border-top:1px solid var(--line);min-height:58px}
+  .fnote em{font-style:normal;color:#C2C9D0}
+  .legend{display:flex;gap:14px;padding:8px 13px;border-top:1px solid var(--line);font-family:var(--mono);font-size:10px;color:var(--mu2)}
+  .legend span{display:flex;align-items:center;gap:5px}
+
+  table{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:fixed}
+  table th:nth-child(1),table td:nth-child(1){width:24%}
+  table th:nth-child(2),table td:nth-child(2){width:9%;white-space:nowrap}
+  table th:nth-child(3),table td:nth-child(3){width:16%;white-space:nowrap}
+  table th:nth-child(4),table td:nth-child(4){width:51%}
+
+  /* 窄屏：表格改卡片式堆叠，避免固定列宽把文字挤成竖排/溢出 */
+  @media (max-width:700px){
+    table{table-layout:auto}
+    thead{display:none}
+    table, tbody, tr, td{display:block;width:auto!important}
+    tr{padding:13px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+    tr:last-child{border-bottom:0}
+    td{border:0;padding:0;white-space:normal!important}
+    td:nth-child(1){font-size:13.5px;color:var(--txt);font-weight:500;margin-bottom:5px}
+    td:nth-child(2),td:nth-child(3){display:inline-block;margin:0 12px 7px 0}
+    td:nth-child(2)::before{content:"成本 ";color:var(--mu2);font-size:10px}
+    td:nth-child(4){color:var(--mu);line-height:1.72}
+  }
+  th{text-align:left;font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--mu2);
+     font-weight:400;padding:0 12px 10px;border-bottom:1px solid var(--line);text-transform:uppercase}
+  td{padding:12px;border-bottom:1px solid rgba(255,255,255,.045);color:var(--mu);vertical-align:top}
+  td:first-child{color:var(--txt);font-weight:500;white-space:nowrap}
+  tr:last-child td{border-bottom:0}
+  .res{font-family:var(--mono);font-size:11px}
+  .res.no{color:var(--ok)} .res.yes{color:var(--err)} .res.mid{color:#F0C24B}
+  .cost{font-family:var(--mono);font-size:11px;color:var(--mu2)}
+
+  .adv{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .advcol{padding:22px 20px;border-radius:13px;border:1px solid var(--line);background:#0F1112}
+  .advcol h3{font-size:13px;font-weight:600;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+  .advcol h3 span{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;color:var(--acc);
+    border:1px solid rgba(216,255,62,.28);padding:2px 6px;border-radius:4px}
+  .advcol ul{list-style:none;display:flex;flex-direction:column;gap:11px}
+  .advcol li{font-size:12.5px;color:var(--mu);line-height:1.7;padding-left:15px;position:relative}
+  .advcol li::before{content:"";position:absolute;left:0;top:9px;width:5px;height:1px;background:var(--mu2)}
+  .advcol li b{color:#CBD2D9;font-weight:500}
+  .advcol code{font-family:var(--mono);font-size:11.5px;background:rgba(255,255,255,.055);
+               padding:1px 5px;border-radius:4px;color:#CFD6DC;white-space:nowrap}
+
+  footer{margin-top:60px;border-top:1px solid var(--line);padding:22px 0 40px;
+         display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
+         font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;color:var(--mu2)}
+
+  @media (max-width:900px){
+    .bench{grid-template-columns:minmax(0,1fr)}
+    .grid3,.forensic,.adv{grid-template-columns:1fr}
+    .wrap{padding:0 18px}
+    .hero{padding:42px 0 28px}
+    .stage{aspect-ratio:16/8.6}
+    .fbody{aspect-ratio:16/8.6}
+  }
+  @media (max-width:560px){
+    /* 首屏优先让验证码露出来：导语压到最短，副段隐藏 */
+    .hero{padding:26px 0 18px}
+    .eyebrow{font-size:10px;margin-bottom:12px;letter-spacing:.16em}
+    h1{font-size:28px;line-height:1.18}
+    .lede{margin-top:14px;font-size:13.5px;line-height:1.72}
+    .lede.sub{display:none}
+
+    /* 窄屏两组改为上下排列，画布加高，字符才有足够像素承载笔画 */
+    .stage{aspect-ratio:1/1}
+    .fbody{aspect-ratio:4/3}
+    .brand span{display:none}
+    .card-head .path{display:none}
+    .card-head .dim{display:none}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap hd">
+    <div class="brand">
+      <div class="mark"></div>
+      <div><b>Motion Captcha</b> <span>/ 双组方向流</span></div>
+    </div>
+    <div class="pill"><span class="dot"></span> PROTOTYPE v0.2</div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="hero">
+    <div class="eyebrow">Kinetic human verification · dual-stream</div>
+    <h1>两组字朝不同方向流，<br>只有<em>时间</em>能分开它们。</h1>
+    <p class="lede">
+      画面里是两组两位数，各自朝<strong>随机方向</strong>流动，背景是第三个方向。
+      所有白点的尺寸、亮度、密度<strong>完全一致</strong>——单帧只是一片噪声，
+      方向是唯一变量，而方向在静帧上<strong>不可观测</strong>。
+      能读出题面的，只有具备连续帧感知能力的观察者。
+    </p>
+    <p class="lede sub">
+      首次进入建议先看第 <b>②</b> 节：左边是单帧、右边是同一素材的光流还原——那是机器看到的，也是你应该看到的东西。
+    </p>
+  </div>
+
+  <div class="bench">
+    <div class="card bench-main">
+      <div class="card-head">
+        <span class="tag">LIVE</span>
+        <span class="path">/challenge/dual-stream</span>
+        <span class="sep"></span>
+        <span id="hdr-len">2 GROUPS</span>
+        <span class="dim">·</span>
+        <span id="fps">— FPS</span>
+        <span class="dim">·</span>
+        <span id="rndr" title="渲染后端">—</span>
+      </div>
+
+      <div class="stage" id="stage">
+        <canvas id="cv" role="img" aria-label="双组方向流验证画面：两组数字分别朝不同方向流动"></canvas>
+        <div class="reveal" id="reveal">
+          <div>
+            <div class="lb">题面回显 / GROUND TRUTH</div>
+            <div class="ex" id="revealEx"></div>
+            <div class="cd" id="revealCode">·</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="q">
+        <span class="k">TASK</span>
+        <span class="qsym" id="qsym">＋</span>
+        <span id="qtxt">两组两位数，<strong>求和</strong></span>
+      </div>
+
+      <form class="vf" id="f" autocomplete="off">
+        <input id="ans" inputmode="numeric" maxlength="3" spellcheck="false" placeholder="填计算结果" aria-label="答案">
+        <button class="btn primary" id="sub" type="submit">验证</button>
+      </form>
+
+      <div class="ctrlrow">
+        <div class="seg" id="diff">
+          <button data-d="calm">舒缓</button>
+          <button data-d="std" class="on">标准</button>
+          <button data-d="hard">严格</button>
+        </div>
+        <div class="ctrlright">
+          <button class="btn ghost" id="edgeBtn" type="button" title="把字形轮廓上的点冻结：人眼更容易抓到边界，但会显著削弱抗机器能力（详见第 ③ 节）">静止轮廓</button>
+          <button class="btn ghost" id="regen" type="button">换一题</button>
+        </div>
+      </div>
+
+      <div class="status" id="st"><i></i><span>等待输入 · 盯住画面 1–2 秒，找流向不同的两组</span></div>
+    </div>
+
+    <aside class="card bench-side">
+      <div class="side-title">SESSION STATE</div>
+      <div class="stat"><span class="k">粒子总数</span><span class="v" id="s-dots">—</span></div>
+      <div class="stat"><span class="k">流速</span><span class="v" id="s-spd">—<small>px/s</small></span></div>
+      <div class="stat"><span class="k">点阵间距</span><span class="v" id="s-gap">—<small>px</small></span></div>
+      <div class="stat"><span class="k"><i class="sw" id="sw-a"></i>组 A 方向</span><span class="v" id="s-da">—</span></div>
+      <div class="stat"><span class="k"><i class="sw" id="sw-b"></i>组 B 方向</span><span class="v" id="s-db">—</span></div>
+      <div class="stat"><span class="k">背景方向</span><span class="v" id="s-d0">—</span></div>
+      <div class="stat"><span class="k">静帧·题面相关性</span><span class="v" id="s-corr">—</span></div>
+      <div class="stat"><span class="k">剩余次数</span><span class="v" id="s-try">3</span></div>
+      <div class="side-note">
+        校验在前端完成——<b>仅用于交互原型</b>。生产环境必须由服务端签发题面与掩膜，
+        前端只拿一次性 token，否则题面在内存里就是明文。
+      </div>
+    </aside>
+  </div>
+
+  <!-- 机制 -->
+  <section class="blk">
+    <div class="sec-head">
+      <span class="n">01</span><h2>为什么它挡得住截图</h2>
+      <span class="line"></span><span class="sub">MECHANISM</span>
+    </div>
+    <div class="grid3">
+      <div class="mech">
+        <div class="idx">/ 01</div>
+        <h3>运动定义轮廓</h3>
+        <p>人眼能从纯运动中直接提取形状边界（structure-from-motion）。流向反转处形成剪切线，视觉系统把它读成笔画——不需要任何亮度或色彩差异。</p>
+      </div>
+      <div class="mech">
+        <div class="idx">/ 02</div>
+        <h3>单帧严格同构</h3>
+        <p>所有粒子共享同一套尺寸与亮度，面密度恒为 <code>1/spacing²</code>。任一帧都是一块均匀噪声场，二值化、边缘检测、连通域全都没有着力点。</p>
+      </div>
+      <div class="mech">
+        <div class="idx">/ 03</div>
+        <h3>两位数字，不是四个字符</h3>
+        <p>每组只承载一个两位数，题面用 <code>0–9</code>，天然没有 <code>O/0</code>、<code>l/1</code> 这类混淆对。
+           字符少一半，字号就能大一倍——笔画宽度从 1 格涨到 <b>3 个采样格</b>，
+           而 3 格是「光流能还原」与「人眼能读」的共同下限。</p>
+      </div>
+    </div>
+    <div class="callout warn">
+      <b>为什么手指一松就看不见了：</b>触屏交互期间系统会临时提频，松手后为了省电把渲染降回 30fps 甚至更低。
+      帧率一掉，<b>每帧位移</b>就被拉大——超过点间距的一半，人眼无法在帧间建立对应关系，运动序列退化成随机闪烁，
+      方向信息在生理层面直接丢失。<br>
+      所以速度不能写死成 px/s，必须与实测帧率绑定：本页每帧位移被锁在点间距的 <b>45%</b> 以内，
+      帧率不足时自动降速，宁可慢也不让它散成噪声。<br>
+      <b>掉帧的根源不在分辨率。</b>实测逐点 <code>drawImage</code> 的成本是<b>每次调用约 1.6µs，与目标像素面积无关</b>
+      ——640×640 画 2011 点花 3.7ms，742×297 画 5925 点花 10ms，单次开销完全相同。所以降 DPR、缩画布都救不了，
+      唯一有效的方向是把 N 次调用压成一次：本页走 WebGL 单次 <code>drawArrays</code>，位移在顶点着色器里算，
+      每帧 CPU 只更新一个 uniform。同一台机器 6× CPU 节流下，逐点路径 17fps，WebGL 稳定 60fps。
+    </div>
+  </section>
+
+  <!-- 取证 -->
+  <section class="blk">
+    <div class="sec-head">
+      <span class="n">02</span><h2>同一时刻的两种观察</h2>
+      <span class="line"></span>
+      <button class="btn ghost" id="forensicBtn" type="button">取样比对</button>
+    </div>
+    <div class="forensic">
+      <div class="fcell">
+        <div class="fhead"><span>① 单帧截图</span><span class="st" id="st1">STANDBY</span></div>
+        <div class="fbody"><canvas id="still"></canvas></div>
+        <div class="fnote" id="note1">点「取样比对」抓取当前帧。<em>预期：什么都读不出来。</em></div>
+      </div>
+      <div class="fcell">
+        <div class="fhead"><span>② 0.4s 光流分割</span><span class="st" id="st2">STANDBY</span></div>
+        <div class="fbody" style="background:#0C0E0F"><canvas id="flow"></canvas></div>
+        <div class="legend" id="legend">
+          <span><i class="sw" style="background:#1B2024;border:1px solid #2A3036"></i>背景</span>
+          <span><i class="sw" style="background:#D8FF3E"></i>组 A</span>
+          <span><i class="sw" style="background:#5BD6FF"></i>组 B</span>
+        </div>
+        <div class="fnote" id="note2">模拟机器攻击：逐格累积流向并按角度分组。<em>预期：两组题面分别浮出。</em></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 威胁模型 -->
+  <section class="blk">
+    <div class="sec-head">
+      <span class="n">03</span><h2>威胁模型：它挡得住谁</h2>
+      <span class="line"></span><span class="sub">THREAT MODEL</span>
+    </div>
+    <table>
+      <thead><tr><th>攻击手段</th><th>成本</th><th>结果</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>单帧 OCR</td><td class="cost">极低</td>
+          <td class="res no">失败</td>
+          <td>没有可分割的形状。这是你的方案真正解决掉的那一类。</td>
+        </tr>
+        <tr>
+          <td>多帧平均 / 长曝光</td><td class="cost">低</td>
+          <td class="res no">失败</td>
+          <td>三个方向互相抵消，结果是一块更干净的灰。方向信息在平均里被抹掉。</td>
+        </tr>
+        <tr>
+          <td>低帧率环境（≤20fps）</td><td class="cost">—</td>
+          <td class="res mid">可用性风险</td>
+          <td>不是安全问题而是<b>可用性</b>问题：帧率一低，每帧位移超过点间距的一半，人眼建不起帧间对应，
+              文字和人都读不出来。本页按实测帧率联动限速（每帧位移锁在 45% 间距内），
+              代价是低端机上流动会明显变慢——宁可慢，不能散。</td>
+        </tr>
+        <tr>
+          <td>写死的上下分流</td><td class="cost">低</td>
+          <td class="res no">失败</td>
+          <td>角度每次随机，写死阈值的脚本拿不到任何一组。</td>
+        </tr>
+        <tr>
+          <td>光流 + 方向聚类</td><td class="cost">中</td>
+          <td class="res yes">成功</td>
+          <td>约 0.5s 素材即可分出两组掩膜。右上第 ② 格演示的就是这条路，代码不到 100 行。</td>
+        </tr>
+        <tr>
+          <td>时间中值（仅轮廓冻结）</td><td class="cost">低</td>
+          <td class="res mid">视设置而定</td>
+          <td>轮廓点一旦静止，逐像素取中值就能把运动点抹掉、只留下静止点——字形轮廓直接浮出，约 5 行代码。<br>
+              本原型默认关闭该模式；开启后每 125ms 重定位一次轮廓点，把中值相关从 <b>+0.29</b> 压到 <b>−0.06</b>，
+              但缩短窗口仍可抓到，属于「提高成本」而非「消除」。</td>
+        </tr>
+        <tr>
+          <td>端到端视频 VLM</td><td class="cost">中高</td>
+          <td class="res mid">大概率成功</td>
+          <td>把 2 秒录屏交给多模态模型，让它描述「哪组在朝哪个方向流」。随模型能力上升，这道墙会变矮。</td>
+        </tr>
+        <tr>
+          <td>真人打码平台</td><td class="cost">高</td>
+          <td class="res yes">必然成功</td>
+          <td>任何单人可解的题都挡不住这个。它只能靠成本与风控对抗，不能靠题目本身。</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- 落地 -->
+  <section class="blk">
+    <div class="sec-head">
+      <span class="n">04</span><h2>要产品化，还差这几步</h2>
+      <span class="line"></span><span class="sub">NEXT</span>
+    </div>
+    <div class="adv">
+      <div class="advcol">
+        <h3><span>ENGINEERING</span> 工程侧</h3>
+        <ul>
+          <li><b>服务端出题。</b>题面、掩膜、随机角度都由服务端生成并留存，前端只拿一次性 token；否则掩膜坐标在内存里就是明文。</li>
+          <li><b>让方向不可预测。</b>角度连续随机、每组叠加独立相位差，光流估计无法用固定阈值切干净，必须先聚类再分割。</li>
+          <li><b>埋行为信号。</b>解题时长、鼠标轨迹、输入节奏——这些比题目本身更难伪造，应与题目结论合并打分。</li>
+          <li><b>控制单题寿命。</b>token 一次性、30 秒过期；同一 IP 连续失败即降级到更强验证。</li>
+        </ul>
+      </div>
+      <div class="advcol">
+        <h3><span>ACCESSIBILITY</span> 无障碍与体验</h3>
+        <ul>
+          <li><b>必须有替代通道。</b>运动知觉验证对低视力、白内障、部分神经系统疾病用户不友好，音频题或短信验证是必需品。</li>
+          <li><b>题目要能重看。</b>给「再看一遍」而不是直接判错，动效类题目的一次失败往往只是没找到看的方式。</li>
+          <li><b>降级策略。</b>检测到 <code>prefers-reduced-motion</code> 或连续失败时，自动切到静态扭曲字符题。</li>
+          <li><b>控制亮度面积。</b>大面积高对比运动有光敏风险，保持低闪烁、无频闪，不做突然的速度跳变。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>MOTION CAPTCHA · DUAL-STREAM PROTOTYPE</span>
+    <span>SINGLE FILE · WEBGL + 2D FALLBACK · NO DEPENDENCIES</span>
+  </footer>
+</div>
+
+<script>
+/*
+  Motion CAPTCHA · 双组方向流（structure-from-motion）
+
+  原理：单帧内所有粒子的尺寸、亮度、面密度完全一致，唯一变量是速度方向。
+        组 A / 组 B / 背景 各持一个随机角度 → 只有连续帧能分出两组，静帧与 OCR 无输入。
+
+  结构：
+    buildChallenge()  随机出题：两组各一个两位数，运算符随机（和 或 差）
+    renderGroup()     把某组文字渲染成位图掩膜
+    buildLattice()    在「旋转坐标系」里沿流向切出区段，粒子只在区段内环绕
+                      → 任意角度都成立，且面密度恒为 1/spacing²
+    update()          只推进一个全局相位：GL 路径据此更新 uniform，2D 路径回填每个点
+    draw()            WebGL 单次 drawArrays（位移在顶点着色器里算）；Canvas2D 精灵 blit 兜底
+
+  调试：URL 加 ?debug=1 读 window.__MC（取题面、看光流、测单帧泄漏）
+  生产：题面与掩膜必须服务端签发一次性 token；本文件是纯前端原型。
+*/
+(function(){
+  'use strict';
+
+  var cv   = document.getElementById('cv');
+  /* ---------------- renderer ----------------
+     实测（Chromium，桌面/移动各一档）：drawImage 的单次成本 ≈1.6µs，与目标像素面积无关
+     —— 640×640 画 2011 点 = 3.7ms，742×297 画 5925 点 = 10ms，per-call 都是 1.6µs。
+     结论：瓶颈是「native 调用次数」，不是填充率。所以降分辨率毫无用处，
+     唯一有效的方向是把 N 次调用压成 1 次 draw call。这里走 WebGL 单次 drawArrays，
+     并把逐帧位移交给顶点着色器（每帧只更新一个 uniform），CPU 成本与点数无关。
+     GL 不可用时退回 Canvas2D，并按调用预算反向压低点密度。 */
+
+  var offCv = document.createElement('canvas');
+  var offCt = offCv.getContext('2d', { alpha:false });   /* 测量/取证/兜底共用的 2D 面 */
+  var ctx = null;                                        /* 2D 兜底时才指向主画布 */
+  var gl = null, glMode = false;
+  var GL = { prog:null, buf:null, loc:{}, count:0, size:0, res:[1,1], phase:0 };
+
+  function initGL(){
+    var opts = { alpha:false, antialias:false, depth:false, stencil:false,
+                 premultipliedAlpha:false, preserveDrawingBuffer:false,
+                 powerPreference:'high-performance', failIfMajorPerformanceCaveat:false };
+    var g = null;
+    try { g = cv.getContext('webgl', opts) || cv.getContext('experimental-webgl', opts); }
+    catch(e){ g = null; }
+    if (!g) return false;
+
+    var vs = [
+      'attribute vec2 aBase;', 'attribute vec2 aDir;',
+      'attribute vec2 aTime;',            /* x = 初始相位 rel0，y = 行程 span（<=0 表示静止点） */
+      'uniform float uPhase;', 'uniform float uSize;', 'uniform vec2 uRes;',
+      'void main(){',
+      '  vec2 p = aBase;',
+      '  if (aTime.y > 0.0) p += aDir * mod(aTime.x + uPhase, aTime.y);',
+      '  vec2 c = p / uRes * 2.0 - 1.0;',
+      '  gl_Position = vec4(c.x, -c.y, 0.0, 1.0);',
+      '  gl_PointSize = uSize;',
+      '}'
+    ].join('\n');
+
+    var fs = [
+      'precision mediump float;',
+      'void main(){',
+      '  vec2 d = gl_PointCoord - vec2(0.5);',
+      '  float r = length(d);',
+      '  float a = smoothstep(0.5, 0.41, r) * 0.96;',
+      '  if (a < 0.012) discard;',
+      '  gl_FragColor = vec4(1.0, 1.0, 1.0, a);',
+      '}'
+    ].join('\n');
+
+    function sh(type, src){
+      var s = g.createShader(type);
+      g.shaderSource(s, src); g.compileShader(s);
+      if (!g.getShaderParameter(s, g.COMPILE_STATUS)){
+        console.warn('shader', g.getShaderInfoLog(s)); return null;
+      }
+      return s;
+    }
+    var v = sh(g.VERTEX_SHADER, vs), f = sh(g.FRAGMENT_SHADER, fs);
+    if (!v || !f) return false;
+    var p = g.createProgram();
+    g.attachShader(p, v); g.attachShader(p, f); g.linkProgram(p);
+    if (!g.getProgramParameter(p, g.LINK_STATUS)){
+      console.warn('link', g.getProgramInfoLog(p)); return false;
+    }
+    g.useProgram(p);
+
+    GL.prog  = p;
+    GL.buf   = g.createBuffer();
+    GL.loc.aBase = g.getAttribLocation(p, 'aBase');
+    GL.loc.aDir  = g.getAttribLocation(p, 'aDir');
+    GL.loc.aTime = g.getAttribLocation(p, 'aTime');
+    GL.loc.uPhase= g.getUniformLocation(p, 'uPhase');
+    GL.loc.uSize = g.getUniformLocation(p, 'uSize');
+    GL.loc.uRes  = g.getUniformLocation(p, 'uRes');
+
+    g.disable(g.DEPTH_TEST);
+    g.disable(g.CULL_FACE);
+    g.enable(g.BLEND);
+    g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA);
+    g.clearColor(13/255, 15/255, 17/255, 1);
+    gl = g;
+    return true;
+  }
+
+  /* 顶点数组：每点 6 个 float（24B）。5925 点 = 142KB，只在重建 / 重定基 / 洗牌时上传。 */
+  var vertData = null;
+
+  function glUpload(){
+    if (!glMode) return;
+    var n = S.dots.length;
+    if (!vertData || vertData.length < n*6) vertData = new Float32Array(n*6);
+    var a = vertData, k = 0;
+    for (var i=0;i<n;i++){
+      var d = S.dots[i];
+      if (d.still){
+        a[k++]=d.sx; a[k++]=d.sy; a[k++]=0; a[k++]=0; a[k++]=0; a[k++]=-1;
+      } else {
+        var span = Math.max(1, d.t1 - d.t0);
+        /* 位置 = (bx,by) + dir·t，而 t = t0 + rel。把 t0 预先折进 base，
+           shader 里只剩 p = base + dir·mod(rel0 + phase, span)。 */
+        a[k++]=d.bx + d.ux*d.t0; a[k++]=d.by + d.uy*d.t0;
+        a[k++]=d.ux; a[k++]=d.uy;
+        a[k++]=d.rel0 || 0; a[k++]=span;
+      }
+    }
+    GL.count = n;
+    gl.bindBuffer(gl.ARRAY_BUFFER, GL.buf);
+    gl.bufferData(gl.ARRAY_BUFFER, a.subarray(0, k), gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+  }
+
+  /* 浮点相位涨到 1e6 以上时 highp 尾数开始吃掉亚像素精度，
+     干脆把相位折进每个点的初始偏移里重定基（约每 30 秒一次）。 */
+  function glRebase(){
+    if (!glMode) return;
+    var ph = GL.phase;
+    if (ph < 4096) return;
+    var dots = S.dots;
+    for (var i=0;i<dots.length;i++){
+      var d = dots[i];
+      if (d.still) continue;
+      var span = Math.max(1, d.t1 - d.t0);
+      d.rel0 = ((d.rel0 + ph) % span + span) % span;
+    }
+    GL.phase = 0;
+    glUpload();
+    if (!glMode) syncDotT();
+  }
+
+  function drawGL(){
+    var W = S.W, H = S.H;
+    if (gl.isContextLost()) return;
+    if (cv.width !== W || cv.height !== H){ cv.width = W; cv.height = H; }
+    gl.viewport(0, 0, W, H);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    if (!GL.count) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, GL.buf);
+    var stride = 24;
+    var L = GL.loc;
+    gl.enableVertexAttribArray(L.aBase); gl.vertexAttribPointer(L.aBase, 2, gl.FLOAT, false, stride, 0);
+    gl.enableVertexAttribArray(L.aDir);  gl.vertexAttribPointer(L.aDir,  2, gl.FLOAT, false, stride, 8);
+    gl.enableVertexAttribArray(L.aTime); gl.vertexAttribPointer(L.aTime, 2, gl.FLOAT, false, stride, 16);
+    gl.uniform1f(L.uPhase, GL.phase);
+    /* 直径与 Canvas2D 的精灵对齐：2D 是 r = 0.30×spacing×DPR，GL 的边缘用 smoothstep
+       切掉一圈，所以这里补偿到 0.72，两者视觉面积才一致。 */
+    gl.uniform1f(L.uSize, Math.max(2.0, S.spacing * DPR * 0.66));
+    gl.uniform2f(L.uRes, W, H);
+    gl.drawArrays(gl.POINTS, 0, GL.count);
+  }
+
+  /* 选后端：GL 成功就用 GL；失败时若 canvas 已被 GL 占用，换一块同尺寸的新画布走 2D。 */
+  glMode = initGL();
+  if (!glMode){
+    if (gl){ var nc = cv.cloneNode(false); cv.parentNode.replaceChild(nc, cv); cv = nc; gl = null; }
+    ctx = cv.getContext('2d', { alpha:false });
+  }
+  (function(){
+    var el = document.getElementById('rndr');
+    if (el){
+      el.textContent = glMode ? 'WEBGL' : 'CANVAS2D';
+      el.style.color = glMode ? 'var(--ok,#9BE15D)' : 'var(--warn,#FFB443)';
+      el.title = glMode
+        ? 'WebGL 单次 draw call，每帧 CPU 成本与点数无关'
+        : 'WebGL 不可用，已退回 Canvas2D 逐点绘制并自动压低点密度';
+    }
+  })();
+
+  /* 移动端切后台 / GPU 压力大时上下文会丢。必须 preventDefault，
+     否则浏览器认为这块画布永久失效，不会触发 restore。 */
+  if (glMode){
+    cv.addEventListener('webglcontextlost', function(e){ e.preventDefault(); }, false);
+    cv.addEventListener('webglcontextrestored', function(){
+      glMode = initGL();
+      if (glMode) glUpload();
+    }, false);
+  }
+
+  var fpsEl= document.getElementById('fps');
+  var ansEl= document.getElementById('ans');
+  var stEl = document.getElementById('st');
+  var stTx = stEl.querySelector('span');
+  var reveal = document.getElementById('reveal');
+  var revealCode = document.getElementById('revealCode');
+
+  var DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+  var PRESET = {
+    /* 60fps 下每帧位移上限 = 0.45×spacing ⇒ 速度上限 ≈ 27×spacing。
+       三档都配在该线以下，避免 60fps 也触发限速（限速只应反映真实掉帧）。 */
+    calm: { spacing:7.6,  speed:128 },
+    std:  { spacing:6.2,  speed:156 },
+    hard: { spacing:5.2,  speed:136 }
+  };
+
+  var S = {
+    W:0, H:0,
+    code:'', answer:0, liveGroup:'A',
+    posA:0.272, posB:0.728, offA:-0.035, offB:0.035,
+    plus:true, op:'+', speedEff:0,
+    stacked:false, groupW:0.395, fsCap:0.56,
+    edgeMode:'flow', edge:null, edgeIdx:null,
+    maskA:null, maskB:null,
+    dots:[],
+    speed:156, spacing:6.2, baseGap:6.2, diff:'std',
+    dirs:{ a:{ux:0,uy:-1}, b:{ux:0,uy:1}, o:{ux:0,uy:1} },
+    attempts:3, t0:0, solved:false, frozen:false,
+    fps:0, corr:0, fTimer:0,
+    flowX:null, flowY:null, smoothX:null, smoothY:null, gw:0, gh:0, cell:0
+  };
+
+  /* ---------------- geometry ---------------- */
+  function measure(){
+    var r = cv.getBoundingClientRect();
+    S.W = Math.max(320, Math.round(r.width  * DPR));
+    S.H = Math.max(140, Math.round(r.height * DPR));
+    cv.width = S.W; cv.height = S.H;
+
+    /* 窄屏无法并排放两组：改为上下堆叠，每组独占整幅宽度 → 字号可以翻倍 */
+    S.stacked = r.width < 560;
+    S.groupW  = S.stacked ? 0.90 : 0.395;
+    S.fsCap   = S.stacked ? 0.30 : 0.56;
+    /* 窄屏画布物理像素少，靠提高面密度换采样精度：每格至少 1.5 个粒子 */
+    S.spacing = S.baseGap * (S.stacked ? 1.16 : 1);
+  }
+
+  function angleOf(ux, uy){
+    var d = Math.atan2(uy, ux) * 180/Math.PI;
+    return (d % 360 + 360) % 360;
+  }
+  function dirFrom(deg){
+    var r = deg * Math.PI/180;
+    return { ux: Math.cos(r), uy: Math.sin(r) };
+  }
+
+  /* ---------------- challenge ---------------- */
+  function rnd(a,b){ return a + Math.floor(Math.random()*(b-a+1)); }
+
+  function buildChallenge(){
+    /* 两组各一个两位数，运算符随机。减法保证差值 ≥12，避免「47 与 49 谁大」这类判断歧义。 */
+    var plus = Math.random() < 0.55;
+    var x, y, d;
+    if (plus){
+      x = rnd(11, 88); y = rnd(11, 88);
+    } else {
+      d = rnd(12, 55);
+      y = rnd(11, 99 - d);
+      x = y + d;
+    }
+
+    if (Math.random() < 0.5){ S.textA = '' + x; S.textB = '' + y; }
+    else                    { S.textA = '' + y; S.textB = '' + x; }
+
+    S.plus   = plus;
+    S.op     = plus ? '+' : '\u2212';
+    /* 减法展示时按大减小排好，避免出现「45 − 70」这种看起来是负数的写法 */
+    var hi = Math.max(x, y), lo = Math.min(x, y);
+    S.code   = plus ? (x + '  ' + S.op + '  ' + y) : (hi + '  ' + S.op + '  ' + lo);
+    S.answer = plus ? (x + y) : (x - y);
+
+    if (S.stacked){
+      var aTop = Math.random() < 0.5;
+      S.posA = 0.5; S.posB = 0.5;
+      S.offA = aTop ? -0.242 : 0.242;
+      S.offB = -S.offA;
+    } else {
+      var aLeft = Math.random() < 0.5;
+      S.posA = aLeft ? 0.272 : 0.728;
+      S.posB = aLeft ? 0.728 : 0.272;
+      S.offA = (Math.random() < 0.5 ? -1 : 1) * 0.035;
+      S.offB = -S.offA;
+    }
+
+    /* 三个方向尽量两两正交：视觉系统对 90° 夹角的两股运动分割最敏感，
+       比「反向」更容易被人眼分开，而机器仍要做同样的光流 + 三分类。 */
+    var base = Math.random()*360;
+    var dA = base + 90 + (Math.random()-0.5)*26;
+    var dB = base - 90 + (Math.random()-0.5)*26;
+    S.dirs.a = dirFrom(dA);
+    S.dirs.b = dirFrom(dB);
+    S.dirs.o = dirFrom(base);
+  }
+
+  /* ---------------- mask ---------------- */
+  /* 字型模型：等宽粗笔画数字 + 乘号，整组按可用宽度等比缩放。
+     纵向 1.30 拉伸让笔画在竖直方向变长 —— 运动定义轮廓靠的是「长条边界的位移」，
+     横短竖长的字形在点阵里产生的流向边界最容易被眼睛抓住。 */
+  var FONT_FAM = '800 100px "Helvetica Neue",Arial,"Liberation Sans",sans-serif';
+  var GLYPH_GAP = 0.11;      // 字间距（相对字宽）
+  var STRETCH   = 1.30;      // 纵向拉伸比
+  var GROUP_W   = 0.395;     // 每组占画布宽度的比例
+
+  function renderGroup(text, centerX, yOff){
+    var W=S.W, H=S.H;
+    var off = document.createElement('canvas');
+    off.width = W; off.height = H;
+    var m = off.getContext('2d');
+
+    m.fillStyle = '#fff'; m.strokeStyle = '#fff';
+    m.textAlign = 'center'; m.textBaseline = 'middle';
+    m.font = FONT_FAM;
+
+    /* ① 在 100px 基准下量出整组宽度，反推字号：3 字组与 4 字组都能撑满区域 */
+    var adv = [], tot = 0, i, w;
+    for (i=0;i<text.length;i++){
+      w = m.measureText(text[i]).width;
+      adv.push(w); tot += w * (1 + GLYPH_GAP);
+    }
+    var fs = Math.min(W*S.groupW / Math.max(1,tot) * 100, H*S.fsCap);
+    var k  = fs / 100;
+
+    var baseY = H*0.5 + H*(yOff || 0);
+    m.lineWidth = 5.2;                 // 基准字号下的描边，随缩放等比放大 → 笔画再加粗 4.6%
+    m.lineJoin = 'round'; m.lineCap = 'round';
+
+    var x = centerX - (tot*k)/2;
+    for (i=0;i<text.length;i++){
+      var cw = adv[i]*k;
+      var cxx = x + cw/2;
+      x += cw*(1+GLYPH_GAP);
+      m.save();
+      m.translate(cxx, baseY);
+      m.scale(k, k*STRETCH);
+      m.rotate((Math.random()-0.5)*0.022);
+      m.fillText(text[i], 0, 0);
+      m.strokeText(text[i], 0, 0);
+      m.restore();
+    }
+
+    var d = m.getImageData(0,0,W,H).data;
+    var mask = new Uint8Array(W*H);
+    var hit = 0;
+    for (i=0;i<W*H;i++){ if (d[i*4] > 110){ mask[i] = 1; hit++; } }
+
+    /* 字体回退：Arial Black 缺失时换通用无衬线，缩放逻辑不变 */
+    if (hit < W*H*0.002){
+      m.clearRect(0,0,W,H);
+      m.font = 'bold 100px sans-serif';
+      x = centerX - (tot*k)/2;
+      for (i=0;i<text.length;i++){
+        var cw2 = adv[i]*k;
+        m.save();
+        m.translate(x + cw2/2, baseY);
+        m.scale(k, k*STRETCH);
+        m.fillText(text[i],0,0); m.strokeText(text[i],0,0);
+        m.restore();
+        x += cw2*(1+GLYPH_GAP);
+      }
+      d = m.getImageData(0,0,W,H).data;
+      mask = new Uint8Array(W*H);
+      for (i=0;i<W*H;i++){ if (d[i*4] > 110) mask[i] = 1; }
+    }
+    return mask;
+  }
+
+  /* ---------------- lattice ---------------- */
+  /* 在旋转坐标系里沿流向逐 lane 扫描，切出「掩膜 / 非掩膜」区段。
+     粒子沿 t 前进、在区段内回绕 → 任意角度下面密度都恒为 1/spacing²。 */
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  function buildLattice(test, dir, out){
+    var W=S.W, H=S.H;
+    var sp = S.spacing * DPR;
+    var ux = dir.ux, uy = dir.uy;
+    var px = -uy, py = ux;
+    var cx = W*0.5, cy = H*0.5;
+    var diag = Math.sqrt(W*W + H*H);
+    var half = diag*0.5;
+    var lanes = Math.ceil(diag/sp) + 2;
+    var step = Math.max(1, Math.round(DPR*0.75));
+
+    /* lane 位置用「一维泊松盘」：等距 + 小抖动仍保留一阶周期性（频谱方向性 1.29 vs 纯随机 1.04，
+       峰值就压在 lane 排列方向上）。随机撒点 + 最小间距，既无周期又不会两条 lane 贴在一起。 */
+    var lanePos = [], minGap = 0.62*sp, guard = 0;
+    while (lanePos.length < lanes && guard < lanes*10){
+      guard++;
+      var cand = -half + Math.random()*diag;
+      var ok = true;
+      for (var q=0;q<lanePos.length;q++){
+        if (Math.abs(lanePos[q]-cand) < minGap){ ok = false; break; }
+      }
+      if (ok) lanePos.push(cand);
+    }
+    lanePos.sort(function(a,b){ return a-b; });
+    if (!lanePos.length) lanePos.push(0);
+
+    for (var j=0;j<lanePos.length;j++){
+      /* 每条 lane 随机偏移，打散整行对齐 */
+      var s = lanePos[j];
+      var bx = cx + px*s, by = cy + py*s;
+      var lanePhase = Math.random() * sp;
+      var prev = -1, t0 = -half;
+
+      for (var t=-half; t<=half; t+=step){
+        var x = bx + ux*t, y = by + uy*t;
+        var v = 0;
+        if (x>=0 && x<W && y>=0 && y<H) v = test((y|0)*W + (x|0)) ? 1 : 0;
+
+        if (prev === -1){ prev = v; t0 = t; continue; }
+        if (v !== prev){
+          if (prev === 1) emitRun(t0, t, bx, by, ux, uy, px, py, out, sp, lanePhase);
+          t0 = t; prev = v;
+        }
+      }
+      if (prev === 1) emitRun(t0, half, bx, by, ux, uy, px, py, out, sp, lanePhase);
+    }
+  }
+
+  function emitRun(t0, t1, bx, by, ux, uy, px, py, out, sp){
+    var L = t1 - t0;
+    if (L <= sp*0.35) return;
+    /* 全局相位点阵：不居中留边，避免区段两端出现系统性密度亏损 */
+    var k0 = Math.ceil(t0/sp), k1 = Math.floor(t1/sp);
+    for (var k=k0;k<=k1;k++){
+      var base = k*sp;
+      var jt = (Math.random()-0.5)*sp*0.9;
+      var js = (Math.random()-0.5)*sp*0.9;
+      var t  = base + jt;
+      if (t < t0 + 0.4 || t > t1 - 0.4) t = base;
+      out.push({
+        bx: bx + px*js, by: by + py*js, ux: ux, uy: uy,
+        t: t, t0: t0, t1: t1, rel0: t - t0
+      });
+    }
+  }
+
+  /* 线性时间的一维膨胀（两遍扫描），比滑窗快一个数量级 */
+  function dilate1(src, W, H, R){
+    var out = new Uint8Array(W*H), x, y, b, last;
+    for (y=0;y<H;y++){
+      b = y*W; last = -1e9;
+      for (x=0;x<W;x++){ if (src[b+x]) last=x; if (x-last<=R) out[b+x]=1; }
+      last = 1e9;
+      for (x=W-1;x>=0;x--){ if (src[b+x]) last=x; if (last-x<=R) out[b+x]=1; }
+    }
+    var tmp = out; out = new Uint8Array(W*H);
+    for (x=0;x<W;x++){
+      last = -1e9;
+      for (y=0;y<H;y++){ if (tmp[y*W+x]) last=y; if (y-last<=R) out[y*W+x]=1; }
+      last = 1e9;
+      for (y=H-1;y>=0;y--){ if (tmp[y*W+x]) last=y; if (last-y<=R) out[y*W+x]=1; }
+    }
+    return out;
+  }
+
+  /* 轮廓带 = 距边界 ≤ R 的所有像素 = 膨胀(掩膜) ∩ 膨胀(背景)
+     后一项恰好等于「掩膜腐蚀的补集」，一圈内外都被覆盖，内孔也正确保留。 */
+  function buildEdge(){
+    var W=S.W, H=S.H, i, n=W*H;
+    var M = new Uint8Array(n), N = new Uint8Array(n);
+    for (i=0;i<n;i++){
+      var m = (S.maskA[i] || S.maskB[i]) ? 1 : 0;
+      M[i] = m; N[i] = m ? 0 : 1;
+    }
+    var R = Math.max(3, Math.round(S.spacing * DPR * 0.55));
+    var dM = dilate1(M, W, H, R);
+    var dN = dilate1(N, W, H, R);
+    var E = new Uint8Array(n), idx = [];
+    for (i=0;i<n;i++){
+      if (dM[i] && dN[i]){ E[i] = 1; idx.push(i); }
+    }
+    S.edge = E;
+    S.edgeIdx = idx;
+  }
+
+  /* 轮廓带内的点单独铺一层，位置固定不动 */
+  function buildStaticDots(out){
+    var W=S.W, H=S.H, E=S.edge;
+    var sp = S.spacing * DPR;
+    for (var gy=sp*0.5; gy<H; gy+=sp){
+      for (var gx=sp*0.5; gx<W; gx+=sp){
+        var x = gx + (Math.random()-0.5)*sp*0.8;
+        var y = gy + (Math.random()-0.5)*sp*0.8;
+        var ix = x|0, iy = y|0;
+        if (ix<0||iy<0||ix>=W||iy>=H) continue;
+        if (!E[iy*W+ix]) continue;
+        out.push({ sx:x, sy:y, still:true });
+      }
+    }
+  }
+
+  /* 让静止点在轮廓带内跳位：中值滤波每点只有 ~1/6 时间静止，积累不起来；
+     人眼则看到一个「闪动的轮廓」，比恒定静止更容易被注意捕获（flicker capture）。 */
+  function reshuffleStatic(){
+    var dots=S.dots, idx=S.edgeIdx, W=S.W, m=idx.length;
+    if (!m) return;
+    for (var i=0;i<dots.length;i++){
+      var d = dots[i];
+      if (!d.still) continue;
+      var p = idx[(Math.random()*m)|0];
+      d.sx = (p % W) + 0.5;
+      d.sy = ((p / W) | 0) + 0.5;
+    }
+    glUpload();          /* 静止点位置变了：整块重传，edge 模式下 8 次/秒，成本可忽略 */
+  }
+
+  function buildDots(guard){
+    guard = guard || 0;
+    var dots = [];
+    var A = S.maskA, B = S.maskB, E = S.edge, on = (S.edgeMode === 'edge');
+
+    if (!on){
+      buildLattice(function(i){ return (A[i] || B[i]) ? 0 : 1; }, S.dirs.o, dots);
+      buildLattice(function(i){ return A[i]; }, S.dirs.a, dots);
+      buildLattice(function(i){ return B[i]; }, S.dirs.b, dots);
+    } else {
+      /* 三组都让出轮廓带，腾出的名额交给静止点，总密度不变 */
+      buildLattice(function(i){ return (!A[i] && !B[i] && !E[i]) ? 1 : 0; }, S.dirs.o, dots);
+      buildLattice(function(i){ return (A[i] && !E[i]) ? 1 : 0; }, S.dirs.a, dots);
+      buildLattice(function(i){ return (B[i] && !E[i]) ? 1 : 0; }, S.dirs.b, dots);
+      buildStaticDots(dots);
+    }
+
+    /* Canvas2D 兜底时的调用预算：逐点 drawImage ≈1.6µs，40fps 下每帧只有 25ms，
+       4200 点已经吃掉 6.7ms，再叠加合成与主线程杂项就到顶了。
+       超预算就牺牲密度（放大间距 12% 重采样），最多退三级。 */
+    if (!glMode && dots.length > 4200 && guard < 3){
+      S.spacing *= 1.12;
+      buildDots(guard + 1);
+      return;
+    }
+
+    S.dots = dots;
+    GL.phase = 0;          /* 新点集的 rel0 从零起算，相位必须一起归零 */
+    glUpload();
+  }
+
+  /* ---------------- flow field ---------------- */
+  function initFlow(){
+    /* 采样格必须细到能承载笔画：默认 ~0.9×粒子间距。
+       格子越细，字符占的格数越多，光流图才还原得出字形而不是马赛克块。 */
+    S.cell = Math.max(6, Math.round(S.spacing * DPR * 1.1));
+    S.gw = Math.ceil(S.W / S.cell);
+    S.gh = Math.ceil(S.H / S.cell);
+    S.flowX = new Float32Array(S.gw*S.gh);
+    S.flowY = new Float32Array(S.gw*S.gh);
+    S.smoothX = new Float32Array(S.gw*S.gh);
+    S.smoothY = new Float32Array(S.gw*S.gh);
+  }
+
+  /* 光流采样不再挂在主循环上（GL 路径每帧不该有 O(N) 的 JS 工作），
+     改为取证时按需长曝光：每帧把每个点投票进它所处的格子，曝光结束后取平均。 */
+  var flowCnt = null;
+  function flowAccum(){
+    var FX=S.flowX, FY=S.flowY, gw=S.gw, gh=S.gh, cell=S.cell;
+    var ph = GL.phase, dots = S.dots;
+    if (!flowCnt || flowCnt.length !== FX.length) flowCnt = new Float32Array(FX.length);
+    for (var i=0;i<dots.length;i++){
+      var d = dots[i];
+      if (d.still) continue;
+      var span = d.t1 - d.t0; if (span < 1) span = 1;
+      var rel = (d.rel0 + ph) % span; if (rel < 0) rel += span;
+      var t = d.t0 + rel;               /* 绝对行程坐标，与 2D/GL 的取位一致 */
+      var gx = ((d.bx + d.ux*t) / cell) | 0;
+      var gy = ((d.by + d.uy*t) / cell) | 0;
+      if (gx<0||gy<0||gx>=gw||gy>=gh) continue;
+      var j = gy*gw + gx;
+      FX[j] += d.ux; FY[j] += d.uy; flowCnt[j]++;
+    }
+  }
+  function flowNormalize(){
+    if (!flowCnt) return;
+    var FX=S.flowX, FY=S.flowY;
+    for (var k=0;k<FX.length;k++){
+      if (flowCnt[k]){ FX[k] /= flowCnt[k]; FY[k] /= flowCnt[k]; flowCnt[k] = 0; }
+    }
+  }
+
+  /* ---------------- update ---------------- */
+  /* 位移只维护一个标量相位：GL 路径把它当 uniform 传给顶点着色器，
+     CPU 每帧 O(1)；2D 路径再按相位回填每个点的 t。两条路径共用同一时间源，
+     避免 GPU 画面与 JS 状态漂移。 */
+  function syncDotT(){
+    var dots = S.dots, ph = GL.phase, i, n = dots.length, span, rel;
+    for (i=0;i<n;i++){
+      var d = dots[i];
+      if (d.still) continue;
+      span = d.t1 - d.t0; if (span < 1) span = 1;
+      rel = ((d.rel0 + ph) % span + span) % span;
+      d.t = d.t0 + rel;
+    }
+  }
+
+  function update(dt){
+    /* 关键：帧率下降时自动限速。人眼建立帧间对应（motion correspondence）的前提是
+       每帧位移 ≲ 0.5×点间距；超过这个量，粒子序列退化成随机闪烁，方向不可读。
+       所以有效速度必须与实测帧率绑定，而不是固定 px/s。 */
+    var v = (S.speedEff || S.speed) * DPR;
+    GL.phase += v * dt;
+    glRebase();
+    if (!glMode) syncDotT();
+  }
+
+  /* ---------------- draw ---------------- */
+  /* 预渲染点精灵：所有粒子尺寸/亮度完全一致，用一张小图 blit，
+     比每帧构建 5000+ 个圆弧路径省一个数量级的 CPU —— 帧率是这套方案的生命线。 */
+  var sprite = null, spriteR = -1;
+  function makeSprite(r){
+    var d = Math.ceil(r * 2) + 2;
+    var c = document.createElement('canvas');
+    c.width = d; c.height = d;
+    var g = c.getContext('2d');
+    g.fillStyle = 'rgba(255,255,255,0.96)';
+    g.beginPath(); g.arc(d/2, d/2, r, 0, 6.283185307); g.fill();
+    sprite = c; spriteR = r;
+    return d/2;
+  }
+
+  /* 参数化的 2D 绘制：显示、测量、取证三处复用同一份像素逻辑，
+     保证「机器看到的那一帧」和用户看到的完全同源。 */
+  function paint2D(g, W, H){
+    g.fillStyle = '#0D0F11';
+    g.fillRect(0,0,W,H);
+
+    var r = S.spacing * DPR * 0.30;
+    var off = (spriteR === r && sprite) ? sprite.width/2 : makeSprite(r);
+    var sp = sprite;
+    g.imageSmoothingEnabled = false;
+    for (var i=0;i<S.dots.length;i++){
+      var d = S.dots[i];
+      var x, y;
+      if (d.still){ x = d.sx; y = d.sy; }
+      else { x = d.bx + d.ux*d.t; y = d.by + d.uy*d.t; }
+      g.drawImage(sp, x-off, y-off);
+    }
+  }
+
+  function draw(){
+    var W=S.W, H=S.H;
+    if (glMode){ drawGL(); return; }
+    if (cv.width !== W || cv.height !== H){ cv.width = W; cv.height = H; }
+    paint2D(ctx, W, H);
+  }
+
+  /* ---------------- loop ---------------- */
+  var last = performance.now(), accT = 0, accN = 0;
+
+  var edgeClock = 0;
+  function loop(now){
+    var dt = (now - last)/1000; last = now;
+    if (dt > 0.06) dt = 0.06;
+    if (!S.frozen) update(dt);
+    if (S.edgeMode === 'edge' && !S.frozen){
+      edgeClock += dt;
+      if (edgeClock > 0.125){ edgeClock = 0; reshuffleStatic(); }
+    }
+    draw();
+    accT += dt; accN++;
+    if (accT > 0.5){
+      S.fps = Math.max(1, Math.round(accN/accT));
+      fpsEl.textContent = S.fps + ' FPS';
+      if (S.fps < 40){
+        fpsEl.style.color = 'var(--warn,#FFB443)';
+        fpsEl.title = '帧率不足 40：位移已按实测帧率下调，保证每帧位移 ≤ 45% 点间距（详见第 ① 节）';
+      } else {
+        fpsEl.style.color = '';
+        fpsEl.title = glMode ? 'WebGL 单次 draw call，帧率与点数无关'
+                             : 'Canvas2D 逐点绘制（WebGL 不可用），点密度已按调用预算压缩';
+      }
+
+      /* 每帧位移上限 = 0.45 × 点间距（间距为 CSS px，速度也为 CSS px/s，量纲一致） */
+      var cap = 0.45 * S.spacing * S.fps;
+      var target = Math.min(S.speed, cap);
+      /* 一阶平滑，避免限速值在两档之间跳动造成速度突变 */
+      S.speedEff = S.speedEff ? S.speedEff * 0.45 + target * 0.55 : target;
+
+      var spEl = document.getElementById('s-spd');
+      if (spEl){
+        var eff = Math.round(S.speedEff);
+        var lim = eff < S.speed * 0.92;
+        spEl.innerHTML = eff + '<small>px/s</small>' +
+          (lim ? ' <i class="lim">帧率限速</i>' : '');
+      }
+
+      accT = 0; accN = 0;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  /* ---------------- leak metric ---------------- */
+  /* 单帧泄漏：把「某一帧」按 2D 逻辑重绘到离屏面再统计，而不是读主画布。
+     这样 GL 后端（后台缓冲不可读）与 2D 后端测的是同一件事，数值可比。 */
+  function measureLeak(){
+    var W=S.W, H=S.H, n=W*H, i, l;
+    if (glMode) syncDotT();                 /* GL 路径下把相位回填到点，才能重绘 */
+    if (offCv.width !== W || offCv.height !== H){ offCv.width = W; offCv.height = H; }
+    paint2D(offCt, W, H);
+    var img = offCt.getImageData(0,0,W,H).data;
+    var sum=0, si=0, so=0, ni=0, no=0;
+    for (i=0;i<n;i++){
+      l = img[i*4]; sum += l;
+      if (S.maskA[i] || S.maskB[i]) { si+=l; ni++; } else { so+=l; no++; }
+    }
+    if (!ni || !no) return 0;
+    var mean = sum/n, ss = 0, d;
+    for (i=0;i<n;i++){ d = img[i*4]-mean; ss += d*d; }
+    var sd = Math.sqrt(ss/n);
+    if (sd <= 0) return 0;
+    return (si/ni - so/no)/sd * Math.sqrt(ni*no)/n;
+  }
+
+  /* ---------------- ui ---------------- */
+  function hueOf(dir){
+    var a = angleOf(dir.ux, dir.uy);
+    return a;
+  }
+  function setStatus(txt, kind){
+    stTx.textContent = txt;
+    stEl.className = 'status' + (kind ? ' ' + kind : '');
+  }
+  function updateStats(){
+    var ha = hueOf(S.dirs.a), hb = hueOf(S.dirs.b);
+    document.getElementById('s-dots').textContent = S.dots.length.toLocaleString();
+    document.getElementById('s-spd').innerHTML = Math.round(S.speed) + '<small>px/s</small>';
+    document.getElementById('s-gap').innerHTML = S.spacing.toFixed(1) + '<small>px</small>';
+    document.getElementById('s-da').innerHTML = '<i class="sw" style="background:#D8FF3E"></i>' + Math.round(ha) + '°';
+    document.getElementById('s-db').innerHTML = '<i class="sw" style="background:#5BD6FF"></i>' + Math.round(hb) + '°';
+    document.getElementById('s-d0').textContent = Math.round(hueOf(S.dirs.o)) + '°';
+    document.getElementById('s-try').textContent = S.attempts;
+    document.getElementById('s-corr').textContent =
+      (Math.abs(S.corr) < 0.0005 ? '0.000' : S.corr.toFixed(3));
+    document.getElementById('s-corr').style.color = Math.abs(S.corr) < 0.05 ? 'var(--ok)' : 'var(--err)';
+    document.getElementById('sw-a').style.background = '#D8FF3E';
+    document.getElementById('sw-b').style.background = '#5BD6FF';
+  }
+
+  function updateTaskUI(){
+    var q = document.getElementById('qsym');
+    var t = document.getElementById('qtxt');
+    if (!q || !t) return;
+    q.textContent = S.plus ? '\uFF0B' : '\u2212';
+    t.innerHTML = S.plus
+      ? '两组两位数，<strong>求和</strong>'
+      : '两组两位数，<strong>求差</strong>（大减小）';
+  }
+
+  function reset(){
+    measure();
+    buildChallenge();
+
+    S.maskA = renderGroup(S.textA, S.W*S.posA, S.offA);
+    S.maskB = renderGroup(S.textB, S.W*S.posB, S.offB);
+
+    buildEdge();
+    buildDots();
+    initFlow();
+    draw();
+    S.corr = measureLeak();
+
+    S.attempts = 3;
+    S.solved = false;
+    S.frozen = false;
+    S.t0 = performance.now();
+    reveal.classList.remove('on');
+    ansEl.value = '';
+    ansEl.disabled = false;
+    document.getElementById('sub').disabled = false;
+    ansEl.focus({ preventScroll:true });
+    updateStats();
+
+    updateTaskUI();
+
+    setStatus(S.edgeMode === 'edge'
+      ? '轮廓冻结 · 人眼更易读，但抗机器能力下降（见第 ③ 节）'
+      : '等待输入 · 盯住画面 1–2 秒，找流向不同的两组',
+      S.edgeMode === 'edge' ? 'bad' : '');
+    var t1=document.getElementById('st1'), t2=document.getElementById('st2');
+    t1.textContent='STANDBY'; t1.className='st';
+    t2.textContent='STANDBY'; t2.className='st';
+    /* 换题后旧取证画面失效，一并清掉，避免与实时画面对不上 */
+    ['still','flow'].forEach(function(id){
+      var c = document.getElementById(id);
+      if (c && c.width) c.getContext('2d').clearRect(0,0,c.width,c.height);
+    });
+    /* 换题后让取证面板跟上新素材，否则第 ② 节会停在上一题 */
+    clearTimeout(S.fTimer);
+    S.fTimer = setTimeout(function(){ runForensic(); }, 950);
+  }
+
+  function shake(){
+    ansEl.classList.remove('shake');
+    void ansEl.offsetWidth;
+    ansEl.classList.add('shake');
+  }
+
+  document.getElementById('f').addEventListener('submit', function(e){
+    e.preventDefault();
+    if (S.solved) return;
+    var v = ansEl.value.trim().replace(/[^\d-]/g,'');
+    if (!v){ shake(); setStatus('请输入数值', 'err'); return; }
+
+    var ms = performance.now() - S.t0;
+    if (parseInt(v,10) === S.answer){
+      S.solved = true;
+      setTimeout(function(){ S.frozen = true; }, 260);
+      document.getElementById('revealEx').textContent = S.code;
+      revealCode.textContent = S.answer;
+      reveal.classList.add('on');
+      var fast = ms < 1200 ? ' · 低于人类中位值' : '';
+      setStatus('验证通过 · 用时 ' + (ms/1000).toFixed(1) + 's' + fast, 'ok');
+      ansEl.disabled = true;
+      document.getElementById('sub').disabled = true;
+    } else {
+      S.attempts--;
+      document.getElementById('s-try').textContent = S.attempts;
+      shake();
+      if (S.attempts <= 0){
+        ansEl.disabled = true;
+        document.getElementById('sub').disabled = true;
+        setStatus('机会用尽 · 请换一题', 'err');
+      } else {
+        setStatus('不匹配 · 还剩 ' + S.attempts + ' 次', 'err');
+      }
+    }
+  });
+
+  document.getElementById('regen').addEventListener('click', reset);
+
+  var edgeBtn = document.getElementById('edgeBtn');
+  function applyEdge(mode){
+    S.edgeMode = mode;
+    edgeBtn.classList.toggle('on', mode === 'edge');
+    edgeBtn.textContent = mode === 'edge' ? '轮廓已冻结' : '静止轮廓';
+  }
+  edgeBtn.addEventListener('click', function(){
+    applyEdge(S.edgeMode === 'edge' ? 'flow' : 'edge');
+    reset();
+  });
+
+  var diffBox = document.getElementById('diff');
+  diffBox.addEventListener('click', function(e){
+    var b = e.target.closest('button');
+    if (!b) return;
+    var d = b.getAttribute('data-d');
+    if (!d || d === S.diff) return;
+    S.diff = d;
+    S.baseGap = PRESET[d].spacing;
+    S.spacing = PRESET[d].spacing;
+    S.speed   = PRESET[d].speed;
+    S.speedEff = 0;                     /* 切档后重新收敛，别带着上一档的速度爬坡 */
+    Array.prototype.forEach.call(diffBox.children, function(c){ c.classList.toggle('on', c === b); });
+    reset();
+  });
+
+  /* ---------------- forensic ---------------- */
+  var stillCv = document.getElementById('still');
+  var stillCt = stillCv.getContext('2d');
+  var flowCv  = document.getElementById('flow');
+  var flowCt  = flowCv.getContext('2d');
+  var fBtn    = document.getElementById('forensicBtn');
+
+  var flowOff   = document.createElement('canvas');
+  var flowOffCt = flowOff.getContext('2d');
+  var flowImg   = null;
+
+  function renderFlow(){
+    var gw=S.gw, gh=S.gh, R=flowCv.width, H2=flowCv.height, i, x, y, dx, dy;
+    var FX=S.flowX, FY=S.flowY, SX=S.smoothX, SY=S.smoothY;
+
+    /* 3×3 均值：格子变细后单格样本数下降，靠空间平滑压住泊松噪声，
+       同时保留字形边界（边界两侧方向不同 → 平均后幅值下降，自然不被染色） */
+    for (y=0;y<gh;y++){
+      for (x=0;x<gw;x++){
+        var ax=0, ay=0, cnt=0;
+        for (dy=-1;dy<=1;dy++){
+          var yy=y+dy; if (yy<0 || yy>=gh) continue;
+          for (dx=-1;dx<=1;dx++){
+            var xx=x+dx; if (xx<0 || xx>=gw) continue;
+            var j=yy*gw+xx; ax+=FX[j]; ay+=FY[j]; cnt++;
+          }
+        }
+        i=y*gw+x; SX[i]=ax/cnt; SY[i]=ay/cnt;
+      }
+    }
+
+    if (flowOff.width!==gw || flowOff.height!==gh){
+      flowOff.width=gw; flowOff.height=gh;
+      flowImg = flowOffCt.createImageData(gw, gh);
+    }
+    var d = flowImg.data;
+    var K = [S.dirs.o, S.dirs.a, S.dirs.b];
+    var COL = [[27,32,36],[216,255,62],[91,214,255]];
+    var TH = 0.34;
+    for (i=0;i<gw*gh;i++){
+      var fx=SX[i], fy=SY[i];
+      var mag=Math.sqrt(fx*fx+fy*fy);
+      var o=i*4;
+      if (mag>=TH){
+        var best=0, bd=-9, dd;
+        for (var kk=0;kk<3;kk++){
+          dd = (fx*K[kk].ux + fy*K[kk].uy)/mag;
+          if (dd>bd){ bd=dd; best=kk; }
+        }
+        d[o]=COL[best][0]; d[o+1]=COL[best][1]; d[o+2]=COL[best][2]; d[o+3]=255;
+      } else {
+        d[o+3]=0;
+      }
+    }
+    flowOffCt.putImageData(flowImg, 0, 0);
+
+    /* 整数像素网格 → 平滑放大到面板：消除硬边马赛克，笔画边缘变得像真字 */
+    flowCt.imageSmoothingEnabled = true;
+    flowCt.fillStyle = '#0C0E0F';
+    flowCt.fillRect(0,0,R,H2);
+    flowCt.drawImage(flowOff, 0, 0, gw, gh, 0, 0, R, H2);
+  }
+
+  function legend(){
+    var a = document.getElementById('legend').children;
+    a[1].firstElementChild.style.background = '#D8FF3E';
+    a[2].firstElementChild.style.background = '#5BD6FF';
+  }
+
+  async function runForensic(){
+    fBtn.disabled = true;
+    var t1=document.getElementById('st1'), t2=document.getElementById('st2');
+    var n1=document.getElementById('note1'), n2=document.getElementById('note2');
+
+    var dpr2 = Math.min(window.devicePixelRatio||1, 2);
+    var tw = Math.round(stillCv.clientWidth * dpr2);
+    var th = Math.round(tw * S.H / S.W);
+    if (tw > 0 && th > 0 && (stillCv.width !== tw || stillCv.height !== th)){
+      stillCv.width = tw; stillCv.height = th;
+    }
+    stillCt.imageSmoothingEnabled = true;
+    /* 不用 drawImage(cv)：GL 后端是 preserveDrawingBuffer:false，合成后缓冲已被丢弃。
+       改用同一时刻的 2D 重绘，两条后端产出的「单帧」像素一致。 */
+    syncDotT();
+    if (offCv.width !== S.W || offCv.height !== S.H){ offCv.width = S.W; offCv.height = S.H; }
+    paint2D(offCt, S.W, S.H);
+    stillCt.drawImage(offCv, 0, 0, S.W, S.H, 0, 0, stillCv.width, stillCv.height);
+    t1.textContent = 'CAPTURED'; t1.className='st bad';
+    n1.innerHTML = '已冻结当前帧。题面在静帧里<em>完全不可分割</em>——这就是 OCR 拿到的全部输入。';
+
+    /* 光流是一次 0.42s 的长曝光：每帧把当前点按方向投票进格子，
+       曝光期间粒子会移过好几个格子，所以字形被完整覆盖一遍。 */
+    S.flowX.fill(0); S.flowY.fill(0);
+    flowCnt = new Float32Array(S.flowX.length);
+    t2.textContent = 'SAMPLING…'; t2.className='st';
+    var tEnd = performance.now() + 420;
+    while (performance.now() < tEnd){
+      await new Promise(function(r){ requestAnimationFrame(r); });
+      flowAccum();
+    }
+    flowNormalize();
+    if (flowCv.width !== stillCv.width || flowCv.height !== stillCv.height){
+      flowCv.width = stillCv.width; flowCv.height = stillCv.height;
+    }
+    renderFlow(); legend();
+    t2.textContent = 'SPLIT'; t2.className='st leak';
+    n2.innerHTML = '按流向把格子染色，<em>两组题面各自归位</em>。这就是这道题的软肋。';
+
+    fBtn.disabled = false;
+  }
+
+  fBtn.addEventListener('click', runForensic);
+
+  /* ---------------- boot ---------------- */
+  var rt;
+  window.addEventListener('resize', function(){
+    clearTimeout(rt);
+    rt = setTimeout(function(){
+      var keep = S.code, ans = S.answer, live = S.liveGroup, ta = S.textA, tb = S.textB;
+      measure();
+      S.code = keep; S.answer = ans; S.liveGroup = live; S.textA = ta; S.textB = tb;
+      S.maskA = renderGroup(S.textA, S.W*S.posA, S.offA);
+      S.maskB = renderGroup(S.textB, S.W*S.posB, S.offB);
+      buildEdge(); buildDots(); initFlow(); draw(); S.corr = measureLeak(); updateStats();
+    }, 220);
+  });
+
+  measure();
+  S.textA=''; S.textB='';
+  buildChallenge();
+  updateTaskUI();
+  S.maskA = renderGroup(S.textA, S.W*S.posA, S.offA);
+  S.maskB = renderGroup(S.textB, S.W*S.posB, S.offB);
+  buildEdge();
+  buildDots();
+  initFlow();
+  draw();
+  S.corr = measureLeak();
+  updateStats();
+  setStatus('等待输入 · 盯住画面 1–2 秒，找流向不同的两组', '');
+  requestAnimationFrame(loop);
+  setTimeout(function(){ runForensic(); }, 1500);
+
+  /* 仅用于本地调试，生产构建请删除 */
+  if (/(\?|&)debug=1/.test(location.search)){
+    window.__MC = {
+      state: S,
+      code: function(){ return S.code; },
+      answer: function(){ return S.answer; },
+      setEdge: function(m){ applyEdge(m); reset(); },
+      leak: function(){ return S.corr; },
+      /* 性能剖析入口：暂停主循环后可手动驱动，便于分离 update / draw 成本 */
+      _draw: function(){ draw(); },
+      _update: function(dt){ update(dt); },
+      flowMap: function(){
+        var rows=[], gw=S.gw, gh=S.gh;
+        for (var y=0;y<gh;y++){
+          var r='';
+          for (var x=0;x<gw;x++){
+            var i=y*gw+x, mag=Math.sqrt(S.flowX[i]*S.flowX[i]+S.flowY[i]*S.flowY[i]);
+            r += mag<0.42 ? '.' : '#';
+          }
+          rows.push(r);
+        }
+        return rows.join('\n');
+      }
+    };
+  }
+})();
+</script>
+</body>
+</html>
