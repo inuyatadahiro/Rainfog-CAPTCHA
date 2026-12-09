@@ -194,6 +194,7 @@
   .cost{font-family:var(--mono);font-size:11px;color:var(--mu2)}
 
   .adv{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .adv--note{grid-template-columns:1fr}
   .advcol{padding:22px 20px;border-radius:13px;border:1px solid var(--line);background:#0F1112}
   .advcol h3{font-size:13px;font-weight:600;margin-bottom:14px;display:flex;align-items:center;gap:8px}
   .advcol h3 span{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;color:var(--acc);
@@ -450,30 +451,22 @@
     </table>
   </section>
 
-  <!-- 落地 -->
+  <!-- 开发者的话 -->
   <section class="blk">
     <div class="sec-head">
-      <span class="n">04</span><h2>要产品化，还差这几步</h2>
-      <span class="line"></span><span class="sub">NEXT</span>
+      <span class="n">04</span><h2>开发者的话</h2>
+      <span class="line"></span><span class="sub">NOTES</span>
     </div>
-    <div class="adv">
+    <div class="adv adv--note">
       <div class="advcol">
-        <h3><span>ENGINEERING</span> 工程侧</h3>
-        <ul>
-          <li><b>服务端出题。</b>题面、掩膜、随机角度都由服务端生成并留存，前端只拿一次性 token；否则掩膜坐标在内存里就是明文。</li>
-          <li><b>让方向不可预测。</b>角度连续随机、每组叠加独立相位差，光流估计无法用固定阈值切干净，必须先聚类再分割。</li>
-          <li><b>埋行为信号。</b>解题时长、鼠标轨迹、输入节奏——这些比题目本身更难伪造，应与题目结论合并打分。</li>
-          <li><b>控制单题寿命。</b>token 一次性、30 秒过期；同一 IP 连续失败即降级到更强验证。</li>
-        </ul>
-      </div>
-      <div class="advcol">
-        <h3><span>ACCESSIBILITY</span> 无障碍与体验</h3>
-        <ul>
-          <li><b>必须有替代通道。</b>运动知觉验证对低视力、白内障、部分神经系统疾病用户不友好，音频题或短信验证是必需品。</li>
-          <li><b>题目要能重看。</b>给「再看一遍」而不是直接判错，动效类题目的一次失败往往只是没找到看的方式。</li>
-          <li><b>降级策略。</b>检测到 <code>prefers-reduced-motion</code> 或连续失败时，自动切到静态扭曲字符题。</li>
-          <li><b>控制亮度面积。</b>大面积高对比运动有光敏风险，保持低闪烁、无频闪，不做突然的速度跳变。</li>
-        </ul>
+        <p style="margin:0 0 14px;line-height:1.95;color:var(--mu)">
+          目前的算法可以抵挡住主流 AI 和流式 OCR 的识别工具，但未来的 AI 一旦具备了动态视频感知，
+          这套算法就会失守。同时因为光学流向检测的办法，这套算法依然存在弊端，我会持续迭代。
+        </p>
+        <p style="margin:0;line-height:1.95;color:var(--mu)">
+          如果对页面有绝对的防爬需求，目前的 Rainfog 还无法承担绝对的责任；
+          但在一般的应用场景下，它足够好用。
+        </p>
       </div>
     </div>
   </section>
